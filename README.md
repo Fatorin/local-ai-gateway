@@ -186,3 +186,7 @@ cargo build --release
 ```
 
 這樣編譯的 exe 如果啟動時說缺少 `VCRUNTIME140.dll`，安裝 Microsoft Visual C++ Redistributable (x64)。
+
+## 授權
+
+[MIT](LICENSE)

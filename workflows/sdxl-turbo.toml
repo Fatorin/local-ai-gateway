@@ -1,0 +1,28 @@
+description = "SDXL Turbo 快速文字生圖（512x512）"
+
+[params.prompt]
+target = "2.text"
+required = true
+
+[params.negative_prompt]
+target = "3.text"
+
+[params.seed]
+target = "7.noise_seed"
+random = true
+
+[params.width]
+target = "4.width"
+
+[params.height]
+target = "4.height"
+
+[params.batch_size]
+target = "4.batch_size"
+
+[params.steps]
+target = "6.steps"
+
+[lora]
+model = ["1", 0]
+clip = ["1", 1]

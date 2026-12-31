@@ -1,0 +1,6 @@
+/target
+/config.toml
+/api-key.txt
+/logs
+/.gateway-cache
+/dist

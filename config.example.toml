@@ -1,0 +1,55 @@
+# 複製成 config.toml 再修改。Windows 路徑請用單引號。
+
+[server]
+listen = "0.0.0.0:9000"      # 0.0.0.0 = 區網可連；127.0.0.1 = 只限本機
+# 除了這台電腦，還有誰能連：網段或單一 IP，其他一律擋掉。沒有密碼，清單裡的人都能使用。
+allow = [
+  "192.168.0.0/16",          # 家用區網
+  "10.0.0.0/8",
+  "172.16.0.0/12",
+  "100.64.0.0/10",           # Headscale / Tailscale
+  "26.0.0.0/8",              # Radmin VPN；只給特定人就改成對方的 IP，例如 "26.1.2.3"
+]
+max_queue = 32               # 排隊加執行中的上限，超過回 429
+workflows_dir = "workflows"
+
+[llama]
+exe = 'C:\llama\llama-server.exe'
+# 顯卡代號用 `llama-server --list-devices` 查：AMD 是 ROCm0，NVIDIA 是 CUDA0
+# 以下是 RTX 5090（32 GB）+ 128 GB RAM 的通用值，所有模型共用；個別模型可以在網頁上蓋過。
+args = [
+  "--device", "CUDA0",
+  "--parallel", "1",           # 閘道一次處理一個請求，不用改
+  "--ctx-size", "65536",       # 對話長度；16 GB 顯卡建議 16384
+  "--fit-target", "2048",      # 留 2 GB VRAM 給桌面，放不下的部分自動改放 RAM
+  "--cache-ram", "16384",      # 用 16 GB RAM 暫存舊對話；32 GB RAM 的電腦建議 1024
+  "--reasoning", "off",        # 預設不先思考，單次請求可以打開
+]
+idle_unload_secs = 600       # 閒置多久自動卸載，0 = 不卸載
+
+# 這個資料夾（含子資料夾）裡的 GGUF 會自動出現在現況網頁，下載完就能切換。
+models_dir = 'C:\models'
+
+# 以下網頁會自動幫你寫，也可以手動改。[llama] 的內容存檔後就生效，不用重啟閘道。
+# default_model = "my-model"         # 請求沒指定模型時用這個
+# [[llama.models]]
+# name = "my-model"                  # 檔名去掉 .gguf
+# args = ["--ctx-size", "131072"]    # 這個模型專用參數，會蓋過上面的 args
+#
+# 不在 models_dir 裡的模型，要多寫 path：
+# [[llama.models]]
+# name = "other-model"
+# path = 'D:\elsewhere\other-model.gguf'
+# mmproj = 'D:\elsewhere\mmproj.gguf'   # 看圖用，選填
+
+[comfy]
+url = "http://127.0.0.1:8188"
+
+# 整段刪掉的話，就改成連到你自己開的 ComfyUI。
+[comfy.launch]
+# true = 閘道負責開和關：要生圖才啟動，生過圖後輪到 LLM 就關掉。
+# false = 一直開著，只釋放 VRAM。切回生圖比較快，但 AMD 會讓 LLM 變慢。
+on_demand = true
+python = 'C:\ComfyUI_windows_portable\python_embeded\python.exe'
+dir = 'C:\ComfyUI_windows_portable\ComfyUI'
+args = ["--listen", "127.0.0.1", "--port", "8188", "--disable-auto-launch", "--enable-manager"]

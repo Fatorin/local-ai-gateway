@@ -1,0 +1,25 @@
+description = "Z-Image Turbo 文字生圖"
+
+[params.prompt]
+target = "5.text"
+required = true
+
+[params.seed]
+target = "8.seed"
+random = true
+
+[params.width]
+target = "7.width"
+
+[params.height]
+target = "7.height"
+
+[params.batch_size]
+target = "7.batch_size"
+
+[params.steps]
+target = "8.steps"
+
+# LoRA 會插在這個節點輸出之後
+[lora]
+model = ["1", 0]

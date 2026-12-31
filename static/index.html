@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本機 AI 現況</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f6f5, #131716);
+  --panel: light-dark(#ffffff, #1c2120);
+  --line: light-dark(#d9dfdc, #313937);
+  --text: light-dark(#17201d, #e6ecea);
+  --muted: light-dark(#5a6964, #96a5a0);
+  --accent: light-dark(#0b7a5c, #45c79d);
+  --busy: light-dark(#a35a00, #f0ae55);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0 auto; max-width: 1000px; padding: 24px 20px 48px;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.55 "Segoe UI", "Microsoft JhengHei UI", "Noto Sans TC", sans-serif;
+}
+h1 { font-size: 1rem; font-weight: 600; margin: 0; }
+h2 { font-size: 1.05rem; font-weight: 600; margin: 32px 0 10px; }
+header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; color: var(--muted); }
+header h1 { color: var(--text); }
+#now { font-size: clamp(1.6rem, 5vw, 2.3rem); font-weight: 600; line-height: 1.25; margin: 22px 0 4px; }
+#now[data-kind="llm"], #now[data-kind="comfyui"] { color: var(--accent); }
+#now[data-kind="switching"] { color: var(--busy); }
+#now[data-kind="down"] { color: var(--bad); }
+.muted { color: var(--muted); }
+#vram { margin: 22px 0; }
+#vram div:first-child { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.track { height: 12px; margin-top: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+#release { margin-top: 10px; }
+.track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+.track i.high { background: var(--busy); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; padding: 16px 18px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input, button, textarea { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: inherit; }
+input { flex: 1 1 260px; min-width: 0; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+#models { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#models li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; padding: 12px 16px; }
+#models li + li { border-top: 1px solid var(--line); }
+#models li > div:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 14px; align-items: center; }
+#editor { display: block; margin-top: 12px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; }
+#editor > * { margin: 0 0 8px; }
+#editor label { display: block; font-weight: 600; overflow-wrap: anywhere; }
+textarea { display: block; width: 100%; min-height: 76px; resize: vertical; background: var(--bg); }
+textarea, code { font-family: Consolas, monospace; font-size: .9rem; overflow-wrap: anywhere; }
+#problems { margin: 10px 0 0; padding-left: 20px; }
+#folder, #llm-message, #problems { overflow-wrap: anywhere; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#jobs { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#jobs li { display: grid; grid-template-columns: 72px minmax(0, 1fr) max-content; gap: 14px; padding: 12px 16px; align-items: center; }
+#jobs li + li { border-top: 1px solid var(--line); }
+.thumb { width: 72px; height: 72px; padding: 0; border: 0; border-radius: 6px; background: var(--line); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prompt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.side { text-align: right; font-variant-numeric: tabular-nums; }
+.succeeded { color: var(--accent); } .running, .queued { color: var(--busy); } .failed { color: var(--bad); }
+.small { font-size: .875rem; }
+@media (max-width: 520px) { #jobs li { grid-template-columns: 56px minmax(0, 1fr); } .thumb { width: 56px; height: 56px; } .side { grid-column: 2; text-align: left; } }
+@media (prefers-reduced-motion: reduce) { .track i { transition: none; } }
+</style>
+</head>
+<body>
+<header><h1>本機 AI 現況</h1><span id="updated" class="small">連線中</span></header>
+
+<p id="now" role="status">讀取中</p>
+<div id="queue" class="muted"></div>
+
+<div id="vram">
+  <div><span>顯示記憶體（所有程式合計）</span><span id="vram-text">—</span></div>
+  <div class="track"><i id="vram-bar"></i></div>
+  <button id="release" class="small" hidden>讓出顯卡</button>
+</div>
+
+<dl>
+  <dt>語言模型</dt><dd id="llm">—</dd>
+  <dt>ComfyUI</dt><dd><span id="comfy">—</span> <button id="start" class="link" hidden>啟動</button></dd>
+  <dt>顯示卡</dt><dd id="device">—</dd>
+</dl>
+
+<div id="details" hidden>
+<h2>語言模型</h2>
+<ul id="models"></ul>
+<p id="no-models" class="muted" hidden>還沒有模型。</p>
+<p id="folder" class="muted small"></p>
+<p id="llm-message" class="small" role="status"></p>
+<ul id="problems" class="failed small"></ul>
+<form id="editor" hidden>
+  <label for="args" id="editor-title"></label>
+  <textarea id="args" spellcheck="false" autocapitalize="off" placeholder="--ctx-size 32768 --temp 0.7 --reasoning off"></textarea>
+  <p class="muted small">所有模型共用：<code id="shared"></code><br>同一個參數兩邊都有時，以這裡為準。</p>
+  <div class="actions">
+    <button class="primary">儲存並載入</button>
+    <button type="button" id="save-only">只儲存</button>
+    <button type="button" id="close-editor" class="link">取消</button>
+  </div>
+</form>
+
+<h2>生圖工作</h2>
+<p id="empty" class="muted" hidden>還沒有工作。重新啟動閘道後，舊的紀錄會清空。</p>
+<ul id="jobs" hidden></ul>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const STATUS = { queued: "排隊中", running: "執行中", succeeded: "完成", failed: "失敗", cancelled: "已取消" };
+const SHOWN = 30;
+const thumbs = new Map(); // file url -> promise of a blob url
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text; // never HTML: prompts come from other people
+  return node;
+}
+const gb = bytes => (bytes / 2 ** 30).toFixed(1);
+
+function showHealth(h) {
+  const names = { idle: "閒置", switching: "正在切換模型", llm: "語言模型正在回答", comfyui: "正在生圖" };
+  $("now").textContent = names[h.activity] || h.activity;
+  $("now").dataset.kind = h.activity;
+  const waiting = Math.max(0, h.gpu_queue - (h.activity === "idle" ? 0 : 1));
+  $("queue").textContent = waiting ? `還有 ${waiting} 個請求在排隊` : "沒有請求在排隊";
+  const { used, total } = h.vram;
+  $("vram-text").textContent = used == null ? "讀不到" : total ? `${gb(used)} / ${gb(total)} GB` : `${gb(used)} GB`;
+  const share = used != null && total ? Math.min(100, used / total * 100) : 0;
+  $("vram-bar").style.width = share + "%";
+  $("vram-bar").className = share > 90 ? "high" : "";
+  $("llm").textContent = h.llm_loaded ? `${h.llm_loaded}（已載入）` : "沒有載入，有請求時會自動載入";
+  const c = h.comfyui;
+  $("comfy").textContent = c.running ? `執行中，版本 ${c.version}`
+    : c.starting ? "啟動中" : c.on_demand ? "已關閉，有生圖工作時會自動啟動" : "沒有回應";
+  $("start").hidden = c.running || c.starting || !c.on_demand;
+  $("release").hidden = !(h.llm_loaded || c.running || releasing);
+  $("release").disabled = busy;
+  closesComfy = c.running && c.on_demand;
+  $("device").textContent = h.card || "偵測不到，請檢查設定檔的 --device";
+}
+
+function took(job) {
+  const seconds = s => s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+  if (job.started_at && job.finished_at) return seconds(job.finished_at - job.started_at);
+  if (job.started_at) return "已 " + seconds(Math.max(0, Math.round(Date.now() / 1000) - job.started_at));
+  return "";
+}
+
+function thumbnail(job) {
+  const file = job.files.find(f => /\.(png|jpe?g|webp|gif)$/i.test(f.filename));
+  const box = el(file ? "button" : "div", "thumb");
+  if (!file) return box;
+  if (!thumbs.has(file.url)) {
+    const load = fetch(file.url).then(r => r.ok ? r.blob() : Promise.reject()).then(b => URL.createObjectURL(b));
+    load.catch(() => thumbs.delete(file.url));
+    thumbs.set(file.url, load);
+  }
+  box.setAttribute("aria-label", "開啟原圖");
+  thumbs.get(file.url).then(url => {
+    const img = el("img");
+    img.src = url;
+    img.alt = "";
+    box.append(img);
+    box.onclick = () => window.open(url, "_blank");
+  }, () => {});
+  return box;
+}
+
+let lastJobs = "";
+function showJobs(jobs) {
+  jobs = jobs.slice(0, SHOWN);
+  const urls = new Set(jobs.flatMap(j => j.files.map(f => f.url)));
+  for (const [url, blob] of thumbs) if (!urls.has(url)) { blob.then(URL.revokeObjectURL, () => {}); thumbs.delete(url); }
+  $("empty").hidden = jobs.length > 0;
+  $("jobs").hidden = jobs.length === 0;
+  // Rebuilding only on change keeps keyboard focus and text selection.
+  const running = jobs.some(j => j.status === "running");
+  const state = JSON.stringify(jobs);
+  if (state === lastJobs && !running) return;
+  lastJobs = state;
+  $("jobs").replaceChildren(...jobs.map(job => {
+    const li = el("li"), main = el("div"), side = el("div", "side");
+    main.append(el("div", "prompt", job.params.prompt || job.workflow));
+    const loras = job.loras.map(l => l.name).join("、");
+    main.append(el("div", "muted small", job.workflow + (loras ? "，LoRA：" + loras : "")));
+    if (job.error) main.append(el("div", "failed small prompt", job.error));
+    side.append(el("div", job.status, STATUS[job.status] || job.status), el("div", "muted small", took(job)));
+    side.append(el("div", "muted small", new Date(job.created_at * 1000).toLocaleTimeString("zh-TW", { hour12: false })));
+    li.append(thumbnail(job), main, side);
+    return li;
+  }));
+}
+
+// Arguments as one line of text; quotes keep a path with spaces together.
+const joinArgs = args => args.map(a => /[\s"']/.test(a) || !a ? (a.includes('"') ? `'${a}'` : `"${a}"`) : a).join(" ");
+function splitArgs(text) {
+  const args = [];
+  let current = null, quote = "";
+  for (const c of text) {
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === '"' || c === "'") { quote = c; current ??= ""; }
+    else if (/\s/.test(c)) { if (current !== null) args.push(current); current = null; }
+    else current = (current ?? "") + c;
+  }
+  if (quote) throw new Error("引號沒有成對");
+  if (current !== null) args.push(current);
+  return args;
+}
+
+let lastModels = "", editing = "", busy = false, releasing = false, closesComfy = false;
+function showModels(llm) {
+  const state = JSON.stringify([llm, busy]);
+  if (state === lastModels) return;
+  lastModels = state;
+  $("no-models").hidden = llm.models.length > 0;
+  $("models").hidden = llm.models.length === 0;
+  $("folder").textContent = llm.models_dir ? `把 GGUF 下載到 ${llm.models_dir}，這裡會自動出現。` : "";
+  $("shared").textContent = joinArgs(llm.shared_args) || "（無）";
+  $("problems").replaceChildren(...llm.problems.map(p => el("li", "", p)));
+  $("models").replaceChildren(...llm.models.map(model => {
+    const li = el("li"), main = el("div"), actions = el("div", "actions");
+    main.append(el("div", "", model.name));
+    const facts = [gb(model.size) + " GB"];
+    if (model.vision) facts.push("可看圖");
+    if (model.default) facts.push("預設");
+    if (model.loaded) facts.push("已載入");
+    main.append(el("div", (model.loaded ? "succeeded" : "muted") + " small", facts.join("，")));
+    if (model.args.length) main.append(el("code", "muted", joinArgs(model.args)));
+    if (llm.can_edit) {
+      const edit = el("button", "link", "參數");
+      edit.setAttribute("aria-label", "調整參數：" + model.name);
+      edit.onclick = () => {
+        editing = model.name;
+        $("editor-title").textContent = model.name + " 的參數";
+        $("args").value = joinArgs(model.args);
+        $("editor").hidden = false;
+        $("args").focus();
+      };
+      actions.append(edit);
+    }
+    const use = el("button", "", model.default && model.loaded ? "使用中" : "使用");
+    use.setAttribute("aria-label", "使用 " + model.name);
+    use.disabled = busy || (model.default && model.loaded);
+    use.onclick = () => change(() => load(model.name));
+    actions.append(use);
+    li.append(main, actions);
+    return li;
+  }));
+  if (!llm.can_edit) $("folder").textContent += " 參數只能在那台電腦上改（可用遠端桌面開 http://127.0.0.1）。";
+}
+
+function say(text, bad) {
+  $("llm-message").textContent = text;
+  $("llm-message").className = "small " + (bad ? "failed" : "muted");
+}
+async function send(path, body) {
+  const response = await fetch(path, { method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" } });
+  if (response.ok) return;
+  const reply = await response.json().catch(() => ({}));
+  throw new Error(reply.error?.message || `HTTP ${response.status}`);
+}
+async function load(name) {
+  say(`正在載入 ${name}，前面有工作時會先排隊`);
+  await send("/llm/switch", { model: name });
+  say(`${name} 已載入，並設為預設`);
+}
+async function change(work) {
+  if (busy) return;
+  busy = true;
+  for (const button of $("editor").querySelectorAll("button")) button.disabled = true;
+  try { await work(); } catch (e) { say("失敗：" + e.message, true); }
+  busy = false;
+  for (const button of $("editor").querySelectorAll("button")) button.disabled = false;
+  refresh();
+}
+const save = () => send("/llm/args", { model: editing, args: splitArgs($("args").value) });
+
+async function refreshDetails() {
+  const [response, llm] = await Promise.all([fetch("/jobs"), fetch("/llm")]);
+  if (!response.ok || !llm.ok) throw new Error();
+  const [{ jobs }, models] = await Promise.all([response.json(), llm.json()]);
+  $("details").hidden = false;
+  showModels(models);
+  showJobs(jobs);
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/health");
+    if (!response.ok) throw new Error();
+    showHealth(await response.json());
+    await refreshDetails();
+    $("updated").textContent = "更新於 " + new Date().toLocaleTimeString("zh-TW", { hour12: false });
+  } catch {
+    $("now").textContent = "連不上閘道";
+    $("now").dataset.kind = "down";
+    $("queue").textContent = "會自動重試";
+  }
+}
+
+$("editor").onsubmit = event => {
+  event.preventDefault();
+  change(async () => { await save(); await load(editing); $("editor").hidden = true; });
+};
+$("save-only").onclick = () => change(async () => {
+  await save();
+  $("editor").hidden = true;
+  say("已儲存，下次使用這個模型時生效");
+});
+$("close-editor").onclick = () => { $("editor").hidden = true; };
+$("start").onclick = async () => {
+  $("start").hidden = true;
+  await fetch("/comfy/start", { method: "POST" }).catch(() => {});
+};
+$("release").onclick = () => {
+  if (closesComfy && !confirm("ComfyUI 也會關掉，還沒儲存的工作流會不見。要繼續嗎？")) return;
+  change(async () => {
+    releasing = $("release").disabled = true;
+    $("release").textContent = "正在讓出，會先等目前的工作做完";
+    try {
+      await send("/gpu/release");
+      say("已讓出顯卡，下次有請求時會自動重新載入");
+    } finally {
+      releasing = false;
+      $("release").textContent = "讓出顯卡";
+    }
+  });
+};
+
+(async () => {
+  for (;;) {
+    if (!document.hidden) await refresh();
+    await new Promise(done => setTimeout(done, 2000));
+  }
+})();
+</script>
+</body>
+</html>
